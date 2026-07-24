@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Battery LED</title>
+  <script src="https://unpkg.com/obniz/obniz.js"></script>
+</head>
+<body>
+  <h1>バッテリー状況LED</h1>
+  <p id="status">接続中...</p>
+  <script>
+    const obniz = new Obniz("9556-9564"); // ★IDを書き換えて！
+    obniz.onconnect = async () => {
+      document.getElementById("status").textContent = "接続成功！";
+      const leds = obniz.wired("WS2812", { din: 26 });
+      let timer = null;
+
+      // 順番に光らせるための関数（colorsは色の配列）
+      function startFlow(color) {
+        let count = 0;
+        timer = setInterval(() => {
+          let frames = Array(15).fill([0, 0, 0]);
+          frames[count % 15] = color;
+          leds.rgbs(frames);
+          count++;
+        }, 100);
+      }
+
+      async function update() {
+        const b = await navigator.getBattery();
+        const level = Math.floor(b.level * 100);
+        if (timer) clearInterval(timer);
+        
+        const setAll = (color) => leds.rgbs(Array(15).fill(color));
+
+        if (b.charging) {
+          startFlow([0, 255, 0]); // 充電中：緑が順番に流れる
+        } else if (level >= 80) {
+          setAll([0, 255, 0]);   // 100-80：緑固定
+        } else if (level >= 50) {
+          setAll([0, 0, 255]);   // 79-50：青固定
+        } else if (level >= 30) {
+// --- 修正箇所 ---
+// 現在の 43-44行目のブロックを以下に差し替えます
+let index = 0;
+timer = setInterval(() => {
+  // すべてのLEDを一度消灯し、index番目までを緑(または青)で点灯させる
+  let colors = Array(15).fill([0, 0, 0]); // 全て黒（消灯）
+  for (let i = 0; i <= index; i++) {
+    colors[i] = [0, 0, 255]; // ここを[0, 255, 0]にすれば緑になります
+  }
+  leds.rgbs(colors);
+
+  // 15個光ったらリセット、そうでなければ進める
+  index++;
+  if (index >= 15) {
+    index = 0;
+  }
+}, 1000);
+        } else if (level >= 21) {
+          let on = true;         // 29-21：赤点滅
+          timer = setInterval(() => { setAll(on ? [255, 0, 0] : [0, 0, 0]); on = !on; }, 500);
+        } else {
+          setAll([255, 0, 0]);   // 20-0：赤固定
+        }
+        document.getElementById("status").textContent = `残量: ${level}% 充電: ${b.charging}`;
+      }
+      const b = await navigator.getBattery();
+      b.onlevelchange = b.onchargingchange = update;
+      update();
+    };
+
+  </script>
+</body>
+</html>
